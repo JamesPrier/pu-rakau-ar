@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="mi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14284B">
+<title>Pū Rākau AR · Scan</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Montserrat:wght@500;600;700&display=swap">
+<style>
+/* Live camera AR: the Netlify prototype's MindAR tracking, dressed in the app's navy, gold and kraft. */
+:root{color-scheme:dark;--navy:#14284B;--gold:#F2C14E;--coral:#E0703A;--kraft:#C99772}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:500 16px/1.5 Montserrat,system-ui,sans-serif;overflow:hidden}
+button,a{font:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.h{font-family:Alegreya,Georgia,serif;font-weight:700;line-height:1.05;margin:0}
+#arStage{position:fixed;inset:0;overflow:hidden}
+#arStage video,#arStage canvas{position:absolute!important}
+.top{position:fixed;left:16px;right:16px;top:calc(16px + env(safe-area-inset-top));z-index:20;display:flex;align-items:center;gap:12px}
+.circ{flex:none;width:44px;height:44px;border-radius:22px;background:#fff;color:var(--navy);display:grid;place-items:center;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+#arTag{background:rgba(20,40,75,.78);padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600}
+.scanframe{position:fixed;left:50%;top:46%;width:min(38vw,28vh,200px);aspect-ratio:1/2;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.85);border-radius:12px;z-index:5;pointer-events:none}
+.scanframe::before{content:"";position:absolute;left:4px;right:4px;height:3px;border-radius:2px;background:var(--gold);box-shadow:0 0 12px var(--gold);animation:scan 2.2s ease-in-out infinite alternate}
+.scanframe::after{content:"";position:absolute;left:6px;right:6px;top:50%;border-top:2px dashed rgba(255,255,255,.45)}
+@keyframes scan{from{top:0}to{top:calc(100% - 3px)}}
+.scanframe.off{display:none}
+#arHint{position:fixed;top:calc(78px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:10;width:max-content;max-width:min(86vw,420px);text-align:center;background:rgba(20,40,75,.8);padding:8px 14px;border-radius:12px;font-size:14px;line-height:1.35;opacity:0;transition:opacity .25s;pointer-events:none}
+#arHint.on{opacity:1}
+#arCard{position:fixed;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:10;max-width:560px;margin:0 auto}
+.card{background:#fff;color:var(--navy);border-radius:22px;padding:16px 18px;box-shadow:0 14px 34px rgba(0,0,0,.3);display:flex;align-items:center;gap:14px}
+.card img{flex:none;width:32px;height:64px;object-fit:cover;border:1.5px solid var(--kraft);border-radius:2px}
+.card .tx{flex-grow:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.kick{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#B4501F}
+.card .h{font-size:22px}
+.card p{margin:2px 0 0;font-size:13px;color:#4A5D7A}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ctl button,.ctl a{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--navy);background:#fff;color:var(--navy);font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+.ctl a{background:var(--navy);color:#fff}
+.panel{position:fixed;inset:0;z-index:30;display:none;place-items:center;padding:24px;text-align:center;background:linear-gradient(180deg,#0B1730,#14284B 60%,#1B2747)}
+.panel.on{display:grid}
+.panel .in{max-width:340px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.panel img{width:86px;height:172px;object-fit:cover;border:2px solid var(--kraft);border-radius:3px;box-shadow:0 0 60px rgba(242,193,78,.25)}
+.panel .h{font-size:32px}
+.panel p{margin:0;font-size:15px;color:#D5DEE6}
+.go{min-height:48px;padding:0 24px;border-radius:999px;border:0;background:var(--coral);color:#fff;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 6px 14px rgba(224,112,58,.35)}
+.panel a{color:#fff;font-weight:700}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "mindar-image-three":"https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+}}
+</script>
+</head>
+<body>
+<div id="arStage"></div>
+<div class="scanframe off" id="scanframe"></div>
+<div class="top">
+  <a class="circ" href="index.html" aria-label="Back to the app"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+  <span id="arTag">Tap Start camera</span>
+</div>
+<div id="arHint" role="status" aria-live="polite"></div>
+<div id="arCard"></div>
+
+<div class="panel on" id="arStart"><div class="in">
+  <img src="images/tane.jpg" alt="">
+  <h1 class="h">Scan a block</h1>
+  <p>Stack the two cubes so the figure lines up, then point your camera at them. Tāne Māhuta can be scanned so far.</p>
+  <button class="go" id="arGo" type="button">Start camera</button>
+</div></div>
+<div class="panel" id="arMsg"><div class="in">
+  <h1 class="h">Camera not available</h1>
+  <p id="arMsgText"></p>
+  <a href="index.html">Back to the app</a>
+</div></div>
+
+<script type="module">
+import * as THREE from "three";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Atua that can be scanned. `target` = index in targets/atua.mind (compiled from the full two-block artwork, 1:2 portrait).
+// `video` plays on the blocks with its white background keyed out; `place` lines it up (units of the artwork width, height = 2).
+const AR = [
+  { slug: "tane", target: 0, name: "Tāne Māhuta", domain: "Forests and birds", img: "images/tane.jpg",
+    video: "media/tane.mp4", place: { size: 2.3064, x: -0.1409, y: -0.0774 } },
+];
+const bySlug = Object.fromEntries(AR.map(a => [a.slug, a]));
+const COMBOS = [];  // pairs that unlock a pūrākau, e.g. { pair: ["tane","whiro"], title: "Ngā kete o te wānanga", story: "…" }
+const comboFor = (a, b) => COMBOS.find(c => c.pair.includes(a) && c.pair.includes(b) && a !== b);
+
+// Tracking settings. Try them on a phone without editing code: ar.html?mincf=0.004&minpts=16&debug=1
+const Q = new URLSearchParams(location.search);
+const num = (k, d) => Q.has(k) && Q.get(k) !== "" && !isNaN(+Q.get(k)) ? +Q.get(k) : d;
+const TRACK = {
+  filterMinCF: num("mincf", 0.002), filterBeta: num("beta", 1000), warmupTolerance: num("warmup", 3), missTolerance: num("miss", 3),
+  minPoints: num("minpts", 12), minSpread: num("spread", 0.15), maxTilt: num("tilt", 72), stuckMs: num("stuck", 700), debug: Q.has("debug"),
+};
+const KEY_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }";
+const KEY_FRAG = `uniform sampler2D map; uniform float opacity; varying vec2 vUv;
+  void main(){ vec4 c = texture2D(map, vUv); float d = length(vec3(1.0) - c.rgb);
+    float a = smoothstep(0.04, 0.16, d) * opacity; if (a < 0.01) discard; gl_FragColor = vec4(c.rgb, a); }`;
+
+let muted = false, mindar = null;
+const visible = new Set(), anchors = {}, videos = {};
+let hintTimer = 0;
+const setHint = (text, ms = 0) => {
+  clearTimeout(hintTimer); $("arHint").textContent = text || ""; $("arHint").classList.toggle("on", !!text);
+  if (text && ms) hintTimer = setTimeout(() => setHint(""), ms);
+};
+const fail = text => { $("arStart").classList.remove("on"); $("arMsgText").textContent = text; $("arMsg").classList.add("on"); $("arTag").textContent = "No camera"; };
+
+for (const a of AR) if (a.video) {
+  const v = document.createElement("video");
+  Object.assign(v, { src: a.video, playsInline: true, preload: "auto", crossOrigin: "anonymous", muted });
+  v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+  v.onended = () => { v.dataset.ended = "1"; refreshCard(); };
+  videos[a.slug] = v;
+}
+
+const linkGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 40 }, () => new THREE.Vector3()));
+const link = new THREE.Points(linkGeo, new THREE.PointsMaterial({ color: "#F2C14E", size: .1, transparent: true }));
+link.frustumCulled = false; link.visible = false;
+
+function refreshCard() {
+  const v = [...visible];
+  $("scanframe").classList.toggle("off", v.length > 0 || $("arStart").classList.contains("on"));
+  if (!v.length) { $("arTag").textContent = "Point at a block"; $("arCard").innerHTML = ""; return; }
+  const combo = v.length > 1 && comboFor(v[0], v[1]);
+  if (combo) {
+    $("arTag").textContent = "Pūrākau unlocked";
+    $("arCard").innerHTML = `<div class="card"><div class="tx"><span class="kick">${esc(bySlug[v[0]].name)} + ${esc(bySlug[v[1]].name)}</span><span class="h">${esc(combo.title)}</span><p>${esc(combo.story)}</p></div></div>`;
+    return;
+  }
+  const a = bySlug[v[v.length - 1]], vid = videos[a.slug];
+  $("arTag").textContent = v.length > 1 ? "These two have no story together yet" : a.name;
+  $("arCard").innerHTML = `<div class="card"><img src="${a.img}" alt=""><div class="tx"><span class="kick">Block found</span><span class="h">${esc(a.name)}</span><p>${esc(a.domain)}</p>
+    <div class="ctl">${vid ? `<button type="button" data-ar="mute">${muted ? "Sound off" : "Sound on"}</button>${vid.dataset.ended ? `<button type="button" data-ar="replay" data-slug="${a.slug}">Replay</button>` : ""}` : ""}<a href="index.html#atua-${a.slug}">Open</a></div></div></div>`;
+}
+$("arCard").addEventListener("click", e => {
+  const b = e.target.closest("[data-ar]"); if (!b) return;
+  if (b.dataset.ar === "mute") { muted = !muted; Object.values(videos).forEach(v => v.muted = muted); }
+  if (b.dataset.ar === "replay") { const v = videos[b.dataset.slug]; delete v.dataset.ended; v.currentTime = 0; v.play().catch(() => {}); }
+  refreshCard();
+});
+
+$("arGo").onclick = async () => {
+  // Unlock playback with sound while we still have the tap; fall back to muted.
+  for (const v of Object.values(videos)) { try { await v.play(); v.pause(); v.currentTime = 0; } catch (e) { v.muted = muted = true; } }
+  $("arStart").classList.remove("on"); $("arTag").textContent = "Starting camera…";
+  go();
+};
+
+async function go() {
+  if (!navigator.mediaDevices?.getUserMedia) return fail("This browser can't use the camera here. Open the link in Safari or Chrome on your phone.");
+  let MindARThree;
+  try { ({ MindARThree } = await import("mindar-image-three")); }
+  catch (e) { return fail("The AR engine couldn't load. Check your connection and try again."); }
+  mindar = new MindARThree({ container: $("arStage"), imageTargetSrc: "targets/atua.mind", maxTrack: 2, filterMinCF: TRACK.filterMinCF, filterBeta: TRACK.filterBeta, warmupTolerance: TRACK.warmupTolerance, missTolerance: TRACK.missTolerance, uiScanning: "no", uiLoading: "yes", uiError: "yes" });
+  const { renderer, scene, camera } = mindar;
+  scene.add(new THREE.HemisphereLight("#fff6e8", "#40302a", 1.6)); scene.add(link);
+  const items = AR.map(a => {
+    const anchor = mindar.addAnchor(a.target);
+    const item = { a, anchor, mat: null, opacity: 0, badSince: 0, tilt: 0 };
+    const vid = videos[a.slug];
+    if (vid) {
+      const tex = new THREE.VideoTexture(vid); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: tex }, opacity: { value: 0 } }, vertexShader: KEY_VERT, fragmentShader: KEY_FRAG });
+      item.mat = mat;
+      const P = a.place || { size: 2, x: 0, y: 0 };
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(P.size, P.size), mat);
+      plane.position.set(P.x, P.y, .002); anchor.group.add(plane);
+    }
+    anchor.onTargetFound = () => {
+      visible.add(a.slug); item.badSince = 0; setHint("");
+      if (vid && !vid.dataset.ended) vid.play().catch(() => {}); refreshCard();
+    };
+    anchor.onTargetLost = () => {
+      visible.delete(a.slug); item.opacity = 0; if (item.mat) item.mat.uniforms.opacity.value = 0; item.badSince = 0;
+      if (vid) vid.pause(); refreshCard();
+      if (!visible.size) setHint("Lost the blocks. Hold the phone steady and keep the whole figure in the frame.", 6000);
+    };
+    anchors[a.slug] = item; return item;
+  });
+  try { await mindar.start(); } catch (e) { return fail("The camera was blocked. Allow camera access for this site and try again."); }
+  hardenTracking(mindar.controller);
+  $("arTag").textContent = "Point at a block"; $("scanframe").classList.remove("off");
+  const clock = new THREE.Clock(), pa = new THREE.Vector3(), pb = new THREE.Vector3();
+  renderer.setAnimationLoop(() => {
+    const t = clock.getElapsedTime(), now = performance.now();
+    for (const it of items) {
+      if (!it.mat) continue;
+      const shown = visible.has(it.a.slug), ok = shown && poseOk(it);
+      if (shown && !ok) {
+        it.badSince = it.badSince || now;
+        if (now - it.badSince > TRACK.stuckMs) { forceRelost(mindar.controller, it.a.target); it.badSince = now; setHint("Point the phone straight at the blocks.", 3000); }
+      } else it.badSince = 0;
+      it.opacity += ((ok ? 1 : 0) - it.opacity) * (ok ? .18 : .35);
+      it.mat.uniforms.opacity.value = it.opacity;
+      if (TRACK.debug && shown) $("arTag").textContent = `pts ${lastPts[it.a.target] ?? "?"} · tilt ${it.tilt.toFixed(0)}° · ${ok ? "ok" : "bad pose"}`;
+    }
+    const v = [...visible];
+    link.visible = v.length > 1 && !!comboFor(v[0], v[1]);
+    if (link.visible) {
+      anchors[v[0]].anchor.group.getWorldPosition(pa); anchors[v[1]].anchor.group.getWorldPosition(pb);
+      const p = linkGeo.attributes.position, mid = pa.clone().lerp(pb, .5);
+      mid.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(anchors[v[0]].anchor.group.getWorldQuaternion(new THREE.Quaternion())), pa.distanceTo(pb) * .5);
+      for (let i = 0; i < 40; i++) { const s = ((i / 40) + t * .4) % 1; const q = pa.clone().lerp(mid, s).lerp(mid.clone().lerp(pb, s), s); p.setXYZ(i, q.x, q.y, q.z); }
+      p.needsUpdate = true;
+    }
+    renderer.render(scene, camera);
+  });
+}
+
+// MindAR keeps "tracking" on as few as 4 matched points, which can leave the animation stuck at a wrong angle.
+// Require more, better-spread points so a weak track drops and MindAR searches again.
+const lastPts = {};
+function hardenTracking(ctl) {
+  if (!ctl || typeof ctl._trackAndUpdate !== "function" || !ctl.tracker) return;
+  ctl._trackAndUpdate = async function (input, mvt, idx) {
+    const { worldCoords: w, screenCoords: sc } = this.tracker.track(input, mvt, idx);
+    lastPts[idx] = w.length;
+    if (w.length < Math.max(4, TRACK.minPoints)) return null;
+    const dim = this.markerDimensions?.[idx];
+    if (dim && TRACK.minSpread > 0) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of w) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+      if ((x1 - x0) * (y1 - y0) < TRACK.minSpread * dim[0] * dim[1]) return null;
+    }
+    return this._workerTrackUpdate(mvt, { worldCoords: w, screenCoords: sc });
+  };
+}
+function forceRelost(ctl, idx) { const st = ctl?.trackingStates?.[idx]; if (!st) return; st.isTracking = false; st.trackMiss = 1e6; }
+const _n = new THREE.Vector3(), _p = new THREE.Vector3();
+function poseOk(it) {
+  const e = it.anchor.group.matrix.elements;
+  _n.set(e[8], e[9], e[10]).normalize(); _p.set(e[12], e[13], e[14]);
+  if (!isFinite(_p.x + _p.y + _p.z + _n.x) || _p.lengthSq() === 0) { it.tilt = 90; return false; }
+  _p.normalize();
+  const facing = Math.abs(_n.dot(_p));
+  it.tilt = Math.acos(Math.max(-1, Math.min(1, facing))) * 180 / Math.PI;
+  return it.tilt <= TRACK.maxTilt;
+}
+</script>
+</body>
+</html>

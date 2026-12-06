@@ -532,7 +532,7 @@ stage.addEventListener('click',e=>{
   if(carMoved&&e.target.closest('#car')){carMoved=false;return;}
   const b=e.target.closest('[data-act]'); if(!b) return;
   const act=b.dataset.act,arg=b.dataset.arg;
-  if(act==='go') go(arg);
+  if(act==='go'){ if(arg==='ar'){location.href='ar.html';return;} go(arg); }
   else if(act==='prev') step(-1);
   else if(act==='next') step(1);
   else if(act==='pick'){S.i=+arg;cdx=0;cdrag=false;updCar();}
